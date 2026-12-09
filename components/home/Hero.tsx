@@ -131,7 +131,7 @@ export function Hero() {
                 alt="باقلوا با پسته و استکان چای"
                 fill
                 priority
-                sizes="(max-width: 500px) 85vw, 412px"
+                unoptimized
                 className="object-cover"
               />
             </div>

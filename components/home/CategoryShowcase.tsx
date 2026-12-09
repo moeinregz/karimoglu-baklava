@@ -22,7 +22,7 @@ export function CategoryShowcase() {
                     src={`/images/home/${category.id}.webp`}
                     alt=""
                     fill
-                    sizes="(min-width: 1024px) 180px, (min-width: 768px) 30vw, 44vw"
+                    unoptimized
                     className="object-cover transition-transform duration-500 ease-out motion-safe:group-hover:scale-110"
                   />
                 </div>
