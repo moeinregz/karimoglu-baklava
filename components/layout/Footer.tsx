@@ -95,7 +95,12 @@ export function Footer() {
       <div className="border-t-2 border-brand-blackDeep bg-brand-blackDeep">
         <Container className="flex flex-col items-center justify-between gap-2 py-5 text-caption text-text-inverseMuted tablet:flex-row">
           <span>© {new Date().getFullYear()} باقلوا کریم‌اوغلو. تمام حقوق محفوظ است.</span>
-          <span className="text-honey">ساخته‌شده با لایه‌لایه عشق ◆</span>
+          <span>
+            طراحی و توسعه توسط{" "}
+            <a href="https://webpikaso.ir" className="text-honey underline underline-offset-4 hover:text-cream">
+              تیم وب پیکاسو
+            </a>
+          </span>
           {/* TODO: نماد اعتماد الکترونیکی پس از دریافت اضافه می‌شود */}
         </Container>
       </div>
