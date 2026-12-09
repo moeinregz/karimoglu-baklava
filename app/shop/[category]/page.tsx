@@ -14,9 +14,11 @@ import { ShopPagination } from "@/components/shop/ShopPagination";
 import { FaqAccordion } from "@/components/shop/FaqAccordion";
 import { CategoryViewTracker } from "@/components/shop/CategoryViewTracker";
 import { categoryShowcase } from "@/lib/mock-data";
-import { getCatalogProducts } from "@/lib/server/catalog";
+import { getCatalogProducts, getProductDetailById } from "@/lib/server/catalog";
 import { filterProducts, paginate, parseShopSearchParams, sortProducts } from "@/lib/shop";
 import { buildListingCanonical } from "@/lib/seo/canonical";
+import { absoluteUrl, SITE_NAME } from "@/lib/seo/siteConfig";
+import { BaklavaBuyingGuide, BaklavaCategoryHero, BaklavaPriceGuide, baklavaDescription, baklavaFaq, baklavaImage, baklavaImageAlt, baklavaTitle } from "@/components/shop/BaklavaCategory";
 import { generalFaq } from "@/lib/faq";
 import { getArticlesForCategory } from "@/lib/content/articles";
 import type { ProductCategory } from "@/lib/types";
@@ -42,14 +44,31 @@ export function generateMetadata({ params, searchParams }: CategoryPageProps): M
   if (!category) return {};
 
   const hasSearchOrFilter = Boolean(
-    searchParams.q || searchParams.unit || searchParams.sort || searchParams.min || searchParams.max || searchParams.avail,
+    searchParams.q || searchParams.unit || searchParams.sort || searchParams.min || searchParams.max || searchParams.avail || searchParams.rating,
   );
 
+  const isBaklava = category.id === "baklava";
+  const canonical = buildListingCanonical(`/shop/${category.id}`, searchParams);
+  const title = isBaklava ? baklavaTitle : `خرید ${category.label}`;
+  const description = isBaklava ? baklavaDescription : category.metaDescription;
+
   return {
-    title: `خرید ${category.label}`,
-    description: category.metaDescription,
-    alternates: { canonical: buildListingCanonical(`/shop/${category.id}`, searchParams) },
+    title,
+    description,
+    alternates: { canonical },
     robots: hasSearchOrFilter ? { index: false, follow: true } : undefined,
+    ...(isBaklava && {
+      openGraph: {
+        title: `${title} | ${SITE_NAME}`,
+        description,
+        url: canonical,
+        siteName: SITE_NAME,
+        locale: "fa_IR",
+        type: "website",
+        images: [{ url: baklavaImage, width: 820, height: 1025, alt: baklavaImageAlt }],
+      },
+      twitter: { card: "summary_large_image", title, description, images: [baklavaImage] },
+    }),
   };
 }
 
@@ -59,7 +78,9 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
 
   const categoryId = category.id as ProductCategory;
   const filters = parseShopSearchParams(searchParams);
-  const filtered = filterProducts(await getCatalogProducts(), filters, categoryId);
+  const isBaklava = categoryId === "baklava";
+  const catalog = await getCatalogProducts();
+  const filtered = filterProducts(catalog, filters, categoryId);
   const sorted = sortProducts(filtered, filters.sort);
   const { items, totalPages, currentPage, totalItems } = paginate(sorted, filters.page ?? 1);
 
@@ -76,7 +97,52 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   const relatedCategories = categoryShowcase.filter((c) => c.id !== category.id).slice(0, 4);
   const relatedArticles = getArticlesForCategory(categoryId);
 
-  const itemListSchema = {
+  const showBaklavaGuide = isBaklava && currentPage === 1 && !hasActiveFilters;
+  const priceProducts = showBaklavaGuide
+    ? (await Promise.all(
+        catalog.filter((product) => product.category === categoryId && product.isAvailable)
+          .map((product) => getProductDetailById(product.id)),
+      )).filter((product) => product !== undefined)
+    : [];
+  const pageUrl = absoluteUrl(buildListingCanonical(`/shop/${category.id}`, searchParams));
+  const breadcrumbId = `${pageUrl}#breadcrumb`;
+  const itemListId = `${pageUrl}#products`;
+
+  const itemListSchema = isBaklava ? {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "CollectionPage",
+        "@id": pageUrl,
+        url: pageUrl,
+        name: baklavaTitle,
+        description: baklavaDescription,
+        inLanguage: "fa-IR",
+        image: absoluteUrl(baklavaImage),
+        breadcrumb: { "@id": breadcrumbId },
+        ...(items.length > 0 && { mainEntity: { "@id": itemListId } }),
+      },
+      {
+        "@type": "BreadcrumbList",
+        "@id": breadcrumbId,
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "خانه", item: absoluteUrl("/") },
+          { "@type": "ListItem", position: 2, name: "فروشگاه", item: absoluteUrl("/shop") },
+          { "@type": "ListItem", position: 3, name: category.label, item: pageUrl },
+        ],
+      },
+      ...(items.length > 0 ? [{
+        "@type": "ItemList",
+        "@id": itemListId,
+        itemListElement: items.map((product, index) => ({
+          "@type": "ListItem",
+          position: index + 1,
+          name: product.name,
+          url: absoluteUrl(`/product/${product.slug}`),
+        })),
+      }] : []),
+    ],
+  } : {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
     name: `خرید ${category.label}`,
@@ -89,7 +155,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       <script
         type="application/ld+json"
         // eslint-disable-next-line react/no-danger
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema).replace(/</g, "\\u003c") }}
       />
       <Container className="flex flex-col gap-6">
         <Breadcrumb
@@ -99,12 +165,20 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
             { label: category.label },
           ]}
         />
-        <div className="flex flex-col gap-2">
-          <h1 className="text-h1Mobile tablet:text-h1 text-text-primary">{category.label}</h1>
-          <p className="max-w-[70ch] text-body text-text-secondary">{category.intro}</p>
-        </div>
+        {showBaklavaGuide ? <BaklavaCategoryHero /> : (
+          <div className="flex flex-col gap-2">
+            <h1 className="text-h1Mobile tablet:text-h1 text-text-primary">
+              {isBaklava ? "خرید باقلوا استانبولی" : category.label}
+            </h1>
+            <p className="max-w-[70ch] text-body text-text-secondary">{category.intro}</p>
+          </div>
+        )}
 
         <ShopCategoryNav activeCategory={categoryId} />
+
+        {isBaklava && (
+          <h2 id="baklava-products" className="scroll-mt-28 text-h2 text-text-primary">انواع باقلوا برای خرید آنلاین</h2>
+        )}
 
         <Suspense fallback={<div className="h-11" />}>
           <MobileFilterBar resultCount={totalItems} />
@@ -140,6 +214,9 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
           </div>
         </div>
 
+        {showBaklavaGuide && <BaklavaPriceGuide products={priceProducts} />}
+        {showBaklavaGuide && <BaklavaBuyingGuide />}
+
         <section aria-labelledby="related-categories-heading" className="flex flex-col gap-3 pt-6">
           <h2 id="related-categories-heading" className="text-h3 text-text-primary">
             دسته‌بندی‌های مرتبط
@@ -159,15 +236,15 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
 
         <section aria-labelledby="faq-heading" className="flex flex-col gap-4 pt-4">
           <h2 id="faq-heading" className="text-h3 text-text-primary">
-            سوالات متداول
+            {isBaklava ? "سوالات متداول خرید باقلوا" : "سوالات متداول"}
           </h2>
-          <FaqAccordion items={generalFaq} />
+          <FaqAccordion items={showBaklavaGuide ? [...baklavaFaq, ...generalFaq] : generalFaq} />
         </section>
 
         {relatedArticles.length > 0 && (
           <section aria-labelledby="related-articles-heading" className="flex flex-col gap-3 pt-4">
             <h2 id="related-articles-heading" className="text-h3 text-text-primary">
-              راهنمای مرتبط
+              {isBaklava ? "راهنماهای مرتبط با باقلوا" : "راهنمای مرتبط"}
             </h2>
             <div className="flex flex-wrap gap-2">
               {relatedArticles.map((article) => (

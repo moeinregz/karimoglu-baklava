@@ -28,7 +28,7 @@ export function CategoryShowcase() {
                 </div>
                 <div className="px-1">
                   <h3 className="font-fancy text-[22px] leading-tight text-text-primary transition-colors group-hover:text-brand-red">
-                    {category.label}
+                    {category.id === "baklava" ? "خرید باقلوا استانبولی" : category.label}
                   </h3>
                   <p className="text-caption text-text-muted">{category.description}</p>
                 </div>
