@@ -22,6 +22,7 @@ export function generateMetadata({ params }: ArticlePageProps): Metadata {
   return {
     title: article.title,
     description: article.metaDescription,
+    keywords: article.keywords,
     alternates: { canonical: `/blog/${encodeURIComponent(article.slug)}` },
     openGraph: {
       title: article.title,
@@ -75,7 +76,7 @@ export default function ArticlePage({ params }: ArticlePageProps) {
           )}
           {/* eslint-disable-next-line react/no-danger */}
           <div
-            className="mt-6 space-y-4 text-body leading-8 text-text-secondary [&_a]:font-bold [&_a]:text-brand-redDark [&_a]:underline [&_dd]:mb-3 [&_dt]:font-bold [&_figure]:rounded-xl [&_figure]:bg-surface [&_figure]:p-3 [&_figcaption]:pt-2 [&_figcaption]:text-caption [&_h2]:pt-6 [&_h2]:text-h2 [&_h2]:text-text-primary [&_img]:mx-auto [&_img]:max-h-96 [&_img]:w-full [&_img]:rounded-lg [&_img]:object-cover [&_ol]:list-decimal [&_ol]:ps-6"
+            className="mt-6 space-y-4 text-body leading-8 text-text-secondary [&_a]:font-bold [&_a]:text-brand-redDark [&_a]:underline [&_dd]:mb-3 [&_dt]:font-bold [&_figure]:rounded-xl [&_figure]:bg-surface [&_figure]:p-3 [&_figcaption]:pt-2 [&_figcaption]:text-caption [&_h2]:scroll-mt-24 [&_h2]:pt-6 [&_h2]:text-h2 [&_h2]:text-text-primary [&_img]:mx-auto [&_img]:max-h-96 [&_img]:w-full [&_img]:rounded-lg [&_img]:object-cover [&_nav]:rounded-xl [&_nav]:bg-bg-secondary [&_nav]:p-5 [&_ol]:list-decimal [&_ol]:ps-6"
             dangerouslySetInnerHTML={{ __html: article.bodyHtml }}
           />
         </article>

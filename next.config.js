@@ -27,11 +27,14 @@ const nextConfig = {
     return [
       { source: "/products", destination: "/shop", permanent: true },
       { source: "/guide", destination: "/blog", permanent: true },
-      {
-        source: "/guide/baklava-types",
-        destination: `/blog/${encodeURIComponent("باقلوا-ایرانی-باقلوا-یزدی")}`,
+      ...[
+        "/guide/baklava-types",
+        `/blog/${encodeURIComponent("باقلوا-ایرانی-باقلوا-یزدی")}`,
+      ].map((source) => ({
+        source,
+        destination: `/blog/${encodeURIComponent("باقلوا-ایرانی-و-یزدی")}`,
         permanent: true,
-      },
+      })),
     ];
   },
 };
