@@ -24,7 +24,15 @@ const nextConfig = {
   // (معادل عملکردی ۳۰۱ برای SEO) اضافه شده — بدون نیاز به پیاده‌سازی مجدد
   // یا جابه‌جایی صفحه فروشگاه.
   async redirects() {
-    return [{ source: "/products", destination: "/shop", permanent: true }];
+    return [
+      { source: "/products", destination: "/shop", permanent: true },
+      { source: "/guide", destination: "/blog", permanent: true },
+      {
+        source: "/guide/baklava-types",
+        destination: `/blog/${encodeURIComponent("باقلوا-ایرانی-باقلوا-یزدی")}`,
+        permanent: true,
+      },
+    ];
   },
 };
 

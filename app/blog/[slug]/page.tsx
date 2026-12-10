@@ -22,12 +22,12 @@ export function generateMetadata({ params }: ArticlePageProps): Metadata {
   return {
     title: article.title,
     description: article.metaDescription,
-    alternates: { canonical: `/guide/${article.slug}` },
+    alternates: { canonical: `/blog/${encodeURIComponent(article.slug)}` },
     openGraph: {
       title: article.title,
       description: article.metaDescription,
       type: "article",
-      url: `/guide/${article.slug}`,
+      url: `/blog/${encodeURIComponent(article.slug)}`,
       publishedTime: article.publishedAt,
       ...(article.cover && { images: [{ url: article.cover.src, width: article.cover.width, height: article.cover.height, alt: article.cover.alt }] }),
     },
@@ -45,7 +45,7 @@ export default function ArticlePage({ params }: ArticlePageProps) {
     description: article.metaDescription,
     datePublished: article.publishedAt,
     inLanguage: "fa-IR",
-    mainEntityOfPage: absoluteUrl(`/guide/${article.slug}`),
+    mainEntityOfPage: absoluteUrl(`/blog/${encodeURIComponent(article.slug)}`),
     publisher: { "@type": "Organization", name: SITE_NAME },
     ...(article.cover && { image: absoluteUrl(article.cover.src) }),
   };
@@ -61,7 +61,7 @@ export default function ArticlePage({ params }: ArticlePageProps) {
         <Breadcrumb
           items={[
             { label: "خانه", href: "/" },
-            { label: "راهنما", href: "/guide" },
+            { label: "بلاگ", href: "/blog" },
             { label: article.title },
           ]}
         />

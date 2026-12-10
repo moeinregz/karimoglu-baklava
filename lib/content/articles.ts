@@ -21,7 +21,7 @@ const comparisonFigure = (file: string, alt: string, caption: string) => `
 
 export const articles: Article[] = [
   {
-    slug: "baklava-types",
+    slug: "باقلوا-ایرانی-باقلوا-یزدی",
     title: "باقلوا ایرانی و باقلوا یزدی چه فرقی با باقلوا استانبولی دارند؟",
     metaDescription: "باقلوا ایرانی و باقلوا یزدی را با باقلوا استانبولی مقایسه کنید؛ تفاوت خمیر، مغز، عطر و بافت را ببینید و روش سادهٔ تهیه با خمیر یوفکا را یاد بگیرید.",
     relatedCategory: "baklava",
@@ -68,7 +68,7 @@ export function getAllArticles(): Article[] {
 }
 
 export function getArticleBySlug(slug: string): Article | undefined {
-  return articles.find((a) => a.slug === slug);
+  return articles.find((a) => a.slug === slug || encodeURIComponent(a.slug) === slug);
 }
 
 export function getArticlesForCategory(category: ProductCategory): Article[] {

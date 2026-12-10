@@ -7,7 +7,7 @@ import { getAllArticles } from "@/lib/content/articles";
 export const metadata: Metadata = {
   title: "راهنمای خرید و شناخت باقلوا",
   description: "راهنماها و مقالات باقلوا کریم‌اوغلو درباره انواع باقلوا، بسته‌بندی، نگهداری و مناسبت‌های هدیه.",
-  alternates: { canonical: "/guide" },
+  alternates: { canonical: "/blog" },
 };
 
 export default function GuideIndexPage() {
@@ -16,7 +16,7 @@ export default function GuideIndexPage() {
   return (
     <div className="py-6 tablet:py-10">
       <Container className="flex flex-col gap-8">
-        <Breadcrumb items={[{ label: "خانه", href: "/" }, { label: "راهنما" }]} />
+        <Breadcrumb items={[{ label: "خانه", href: "/" }, { label: "بلاگ" }]} />
 
         <div className="flex flex-col gap-2">
           <h1 className="text-h1Mobile tablet:text-h1 text-text-primary">راهنمای خرید و شناخت باقلوا</h1>
@@ -34,7 +34,7 @@ export default function GuideIndexPage() {
             {articles.map((article) => (
               <Link
                 key={article.slug}
-                href={`/guide/${article.slug}`}
+                href={`/blog/${encodeURIComponent(article.slug)}`}
                 className="flex flex-col gap-2 rounded-lg bg-surface p-4 shadow-sm hover:ring-1 hover:ring-brand-black"
               >
                 <p className="text-h4 text-text-primary">{article.title}</p>

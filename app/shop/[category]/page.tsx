@@ -250,7 +250,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
               {relatedArticles.map((article) => (
                 <Link
                   key={article.slug}
-                  href={`/guide/${article.slug}`}
+                  href={`/blog/${encodeURIComponent(article.slug)}`}
                   className="rounded-full border border-border-strong px-4 py-2 text-bodySm text-text-secondary hover:border-brand-black hover:text-text-primary"
                 >
                   {article.title}
