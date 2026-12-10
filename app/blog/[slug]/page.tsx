@@ -5,6 +5,7 @@ import { absoluteUrl, SITE_NAME } from "@/lib/seo/siteConfig";
 import Link from "next/link";
 import { Container } from "@/components/ui/Container";
 import { Breadcrumb } from "@/components/ui/Breadcrumb";
+import styles from "./article.module.css";
 import { getAllArticles, getArticleBySlug } from "@/lib/content/articles";
 
 interface ArticlePageProps {
@@ -66,27 +67,26 @@ export default function ArticlePage({ params }: ArticlePageProps) {
             { label: article.title },
           ]}
         />
-        <article className="mx-auto w-full max-w-3xl">
-          <h1 className="font-fancy text-[38px] leading-tight text-text-primary tablet:text-[52px]">{article.title}</h1>
-          {article.cover && (
-            <figure className="mt-6">
-              <Image {...article.cover} priority unoptimized className="max-h-[440px] w-full rounded-xl object-cover" />
-              <figcaption className="mt-2 text-caption text-text-secondary">تصاویر مقاله برای نمایش تفاوت ظاهری انواع باقلوا ساخته شده‌اند.</figcaption>
-            </figure>
-          )}
+        <article className="mx-auto w-full max-w-5xl">
+          <header className={`${styles.hero} ${article.cover ? styles.hasCover : ""}`}>
+            <h1 className="font-fancy text-[38px] leading-tight tablet:text-[52px]">{article.title}</h1>
+            {article.cover && (
+              <figure className={styles.cover}>
+                <Image {...article.cover} priority unoptimized />
+                <figcaption>تصویر بازسازی‌شده برای مقایسهٔ انواع باقلوا</figcaption>
+              </figure>
+            )}
+          </header>
           {/* eslint-disable-next-line react/no-danger */}
-          <div
-            className="mt-6 space-y-4 text-body leading-8 text-text-secondary [&_a]:font-bold [&_a]:text-brand-redDark [&_a]:underline [&_dd]:mb-3 [&_dt]:font-bold [&_figure]:rounded-xl [&_figure]:bg-surface [&_figure]:p-3 [&_figcaption]:pt-2 [&_figcaption]:text-caption [&_h2]:scroll-mt-24 [&_h2]:pt-6 [&_h2]:text-h2 [&_h2]:text-text-primary [&_img]:mx-auto [&_img]:max-h-96 [&_img]:w-full [&_img]:rounded-lg [&_img]:object-cover [&_nav]:rounded-xl [&_nav]:bg-bg-secondary [&_nav]:p-5 [&_ol]:list-decimal [&_ol]:ps-6"
-            dangerouslySetInnerHTML={{ __html: article.bodyHtml }}
-          />
+          <div className={styles.content} dangerouslySetInnerHTML={{ __html: article.bodyHtml }} />
+          {article.relatedCategory && (
+            <div className="mx-auto mt-10 flex max-w-3xl justify-center border-t border-border pt-7">
+              <Link href={`/shop/${article.relatedCategory}`} className="rounded-lg bg-brand-redDark px-6 py-3 text-bodySm font-bold text-white hover:bg-brand-red">
+                مشاهده و خرید باقلوا استانبولی
+              </Link>
+            </div>
+          )}
         </article>
-        {article.relatedCategory && (
-          <div className="pt-4">
-            <Link href={`/shop/${article.relatedCategory}`} className="rounded-md bg-brand-black px-5 py-2.5 text-bodySm text-white">
-              مشاهده محصولات مرتبط
-            </Link>
-          </div>
-        )}
       </Container>
     </div>
   );

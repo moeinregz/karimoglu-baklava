@@ -1,0 +1,204 @@
+.hero {
+  display: grid;
+  align-items: center;
+  gap: 1.5rem;
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+  border-radius: 1.25rem;
+  background: #2e2018;
+  color: #f6eedf;
+}
+
+@media (min-width: 768px) {
+  .hasCover { grid-template-columns: minmax(0, 1fr) minmax(0, .85fr); }
+}
+
+.cover img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: .75rem;
+}
+
+.cover figcaption {
+  margin-block-start: .5rem;
+  color: #cdbba5;
+  font-size: .75rem;
+}
+
+.content {
+  max-width: 48rem;
+  margin: 2rem auto 0;
+  color: #54453a;
+  line-height: 1.95;
+  overflow-wrap: anywhere;
+}
+
+.content > * + * { margin-block-start: 1.15rem; }
+
+.content > p:first-child {
+  padding-inline-start: 1rem;
+  border-inline-start: .25rem solid #dfa03f;
+  font-size: 1.125rem;
+  color: #2e2018;
+}
+
+.content h2 {
+  scroll-margin-block-start: 7rem;
+  margin-block-start: 3rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid #c9b597;
+  color: #2e2018;
+  font-size: clamp(1.35rem, 3vw, 1.8rem);
+  font-weight: 750;
+  line-height: 1.45;
+}
+
+.content a {
+  color: #8c1c2c;
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+
+.content a:focus-visible,
+.content :global(.article-table):focus-visible {
+  outline: 2px solid #8c1c2c;
+  outline-offset: 3px;
+}
+
+.content figure {
+  padding: .6rem;
+  border-radius: .9rem;
+  background: #fffbf3;
+  border: 1px solid #e2d4bc;
+}
+
+.content figure img {
+  display: block;
+  width: 100%;
+  height: clamp(13rem, 47vw, 23rem);
+  object-fit: cover;
+  object-position: center;
+  border-radius: .55rem;
+}
+
+.content figcaption { padding: .45rem .45rem 0; font-size: .8rem; }
+
+.content :global(.article-toc),
+.content :global(.article-recipe),
+.content :global(.article-note) {
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid #e2d4bc;
+  border-radius: .9rem;
+}
+
+.content :global(.article-toc) { background: #efe4d0; }
+
+.content :global(.article-toc) ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: .45rem .8rem;
+  margin-block-start: .75rem;
+}
+
+.content :global(.article-toc) a {
+  display: block;
+  padding: .4rem .7rem;
+  border-radius: .4rem;
+  background: #fffbf3;
+  font-weight: 650;
+}
+
+.content :global(.article-toc) a:hover { background: #f5e2b8; }
+
+.content :global(.article-table) {
+  overflow-x: auto;
+  border: 1px solid #e2d4bc;
+  border-radius: .85rem;
+  background: #fffbf3;
+}
+
+.content table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+  font-size: .9rem;
+  line-height: 1.7;
+  overflow-wrap: normal;
+}
+
+.content caption {
+  padding: .8rem;
+  background: #2e2018;
+  color: #f6eedf;
+  font-weight: 700;
+  text-align: start;
+}
+
+.content :is(th, td) {
+  padding: .65rem clamp(.35rem, 2vw, .95rem);
+  vertical-align: top;
+}
+
+.content thead { background: #f5e2b8; color: #2e2018; }
+.content tbody tr + tr { border-block-start: 1px solid #e2d4bc; }
+.content tbody tr:nth-child(even) { background: #f8f2e7; }
+
+.content :global(.article-recipe) { background: #dee5c4; }
+.content :global(.article-recipe) > p span { display: block; font-size: .875rem; }
+
+.content :global(.article-recipe-grid) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .75rem;
+  margin-block-start: .75rem;
+}
+
+.content :global(.article-recipe-grid) > div {
+  padding: .85rem 1rem;
+  border-radius: .5rem;
+  background: #fffbf3;
+}
+
+.content :global(.article-recipe-grid) ul,
+.content :global(.article-checklist) {
+  list-style: disc;
+  padding-inline-start: 1.15rem;
+}
+
+.content :global(.article-steps) {
+  display: grid;
+  gap: .75rem;
+  list-style: none;
+  counter-reset: recipe-step;
+}
+
+.content :global(.article-steps) li {
+  position: relative;
+  counter-increment: recipe-step;
+  padding: .9rem 3.35rem .9rem 1rem;
+  border: 1px solid #e2d4bc;
+  border-radius: .75rem;
+  background: #fffbf3;
+}
+
+.content :global(.article-steps) li::before {
+  content: counter(recipe-step, persian);
+  position: absolute;
+  inset-block-start: .9rem;
+  inset-inline-start: .85rem;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+  background: #f5e2b8;
+  color: #2e2018;
+  text-align: center;
+  font-weight: 750;
+}
+
+.content :global(.article-note) {
+  border-inline-start: 4px solid #dfa03f;
+  background: #f6eedf;
+}
+
+.content :global(.article-note) p { margin-block-start: .35rem; }
