@@ -21,8 +21,7 @@ export default function GuideIndexPage() {
         <div className="flex flex-col gap-2">
           <h1 className="text-h1Mobile tablet:text-h1 text-text-primary">راهنمای خرید و شناخت باقلوا</h1>
           <p className="max-w-[70ch] text-body text-text-secondary">
-            راهنماهای کاربردی درباره انواع باقلوا، تفاوت باقلوا استانبولی و عربی، بسته‌بندی، نگهداری و انتخاب هدیه —
-            به‌زودی تکمیل می‌شود.
+            راهنماهای کاربردی درباره انواع باقلوا، تفاوت باقلوای ایرانی، یزدی و استانبولی و انتخاب باقلوا برای خرید یا تهیه در خانه.
           </p>
         </div>
 
