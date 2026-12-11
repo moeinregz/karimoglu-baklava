@@ -2,9 +2,9 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readUploadedImage, saveUploadedImage } from "./uploads";
+import { copyLegacyUploadsToDisk, readUploadedImage, saveUploadedImage } from "./uploads";
 
-const db = vi.hoisted(() => ({ prepare: vi.fn(), get: vi.fn(), run: vi.fn() }));
+const db = vi.hoisted(() => ({ prepare: vi.fn(), get: vi.fn(), run: vi.fn(), all: vi.fn() }));
 vi.mock("@/lib/db/client", () => ({ db }));
 
 const image = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
@@ -41,6 +41,18 @@ describe("product image storage", () => {
     expect(await readUploadedImage(legacyFilename)).toEqual({ data: image, mime: "image/jpeg" });
     expect(await readFile(join(directory, legacyFilename))).toEqual(image);
     expect(await readUploadedImage(legacyFilename)).toEqual({ data: image, mime: "image/jpeg" });
+    expect(db.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("copies unrequested legacy images and skips existing files on a retry", async () => {
+    const rows = [{ id: legacyFilename.slice(0, -4), mime: "image/jpeg" }];
+    db.all.mockResolvedValueOnce(rows).mockResolvedValueOnce([]);
+    db.get.mockResolvedValueOnce({ data: image });
+    expect(await copyLegacyUploadsToDisk()).toBe(1);
+    expect(await readFile(join(directory, legacyFilename))).toEqual(image);
+
+    db.all.mockResolvedValueOnce(rows).mockResolvedValueOnce([]);
+    expect(await copyLegacyUploadsToDisk()).toBe(0);
     expect(db.get).toHaveBeenCalledTimes(1);
   });
 

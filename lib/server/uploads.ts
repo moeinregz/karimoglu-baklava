@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { db } from "@/lib/db/client";
 
@@ -18,15 +18,27 @@ export function detectImageKind(buf: Buffer): ImageKind | null {
   return null;
 }
 
-function imageDirectory(): string | undefined {
+const LIARA_DISK = "/data";
+const DISK_UPLOAD_DIRECTORY = join(LIARA_DISK, "product-images");
+
+async function imageDirectory(): Promise<string | undefined> {
   const directory = process.env.KARIMOGLU_UPLOAD_DIR?.trim();
   if (directory && !isAbsolute(directory)) {
     throw new Error("KARIMOGLU_UPLOAD_DIR must be an absolute disk path.");
   }
-  return directory;
+  if (directory) return directory;
+  try {
+    if ((await stat(LIARA_DISK)).isDirectory()) return DISK_UPLOAD_DIRECTORY;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  return undefined;
 }
 
 async function writeDiskImage(directory: string, filename: string, data: Buffer): Promise<void> {
+  if (directory === DISK_UPLOAD_DIRECTORY) await mkdir(directory, { recursive: false }).catch((error) => {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  });
   const temporary = join(directory, `.${randomUUID()}.tmp`);
   try {
     await writeFile(temporary, data, { flag: "wx" });
@@ -44,7 +56,7 @@ export async function saveUploadedImage(buf: Buffer): Promise<{ url: string } | 
 
   const id = randomUUID();
   const filename = `${id}.${kind.ext}`;
-  const directory = imageDirectory();
+  const directory = await imageDirectory();
   if (directory) {
     await writeDiskImage(directory, filename, buf);
   } else {
@@ -60,7 +72,7 @@ const SAFE_FILENAME = /^([0-9a-f-]{36})\.(jpg|png|webp|gif)$/;
 export async function readUploadedImage(filename: string): Promise<{ data: Buffer; mime: string } | null> {
   const match = SAFE_FILENAME.exec(filename);
   if (!match) return null;
-  const directory = imageDirectory();
+  const directory = await imageDirectory();
   if (directory) {
     try {
       const data = await readFile(join(directory, filename));
@@ -87,4 +99,57 @@ export async function readUploadedImage(filename: string): Promise<{ data: Buffe
   } catch {
     return null;
   }
+}
+
+const EXTENSIONS: Readonly<Record<string, ImageKind["ext"] | undefined>> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif",
+};
+
+export async function copyLegacyUploadsToDisk(): Promise<number> {
+  const directory = await imageDirectory();
+  if (!directory) return 0;
+
+  let lastId = "";
+  let copied = 0;
+  for (;;) {
+    const rows = await db.prepare(
+      "SELECT id, mime FROM uploaded_images WHERE id > ? ORDER BY id LIMIT 100",
+    ).all(lastId) as { id: string; mime: string }[];
+    if (rows.length === 0) return copied;
+    for (const row of rows) {
+      const ext = EXTENSIONS[row.mime];
+      const filename = `${row.id}.${ext}`;
+      if (!ext || !SAFE_FILENAME.test(filename)) continue;
+      try {
+        if ((await stat(join(directory, filename))).isFile()) continue;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+
+      const image = await db.prepare(
+        "SELECT data FROM uploaded_images WHERE id = ?",
+      ).get(row.id) as { data: Buffer } | undefined;
+      if (!image || detectImageKind(image.data)?.ext !== ext) continue;
+      await writeDiskImage(directory, filename, image.data);
+      copied++;
+    }
+    lastId = rows[rows.length - 1]!.id;
+  }
+}
+
+let migration: Promise<void> | undefined;
+
+/** Run once per process, retry on a subsequent readiness probe if interrupted. */
+export function startLegacyUploadMigration(): void {
+  migration ??= copyLegacyUploadsToDisk()
+    .then((count) => {
+      if (count > 0) console.info(`[uploads] Copied ${count} legacy images to the disk.`);
+    })
+    .catch((error) => {
+      migration = undefined;
+      console.error("[uploads] Legacy image copy failed and will be retried.", error);
+    });
 }

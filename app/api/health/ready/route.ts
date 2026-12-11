@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db/client";
+import { startLegacyUploadMigration } from "@/lib/server/uploads";
 
 /**
  * ===== Readiness Probe (بخش ۲۲ Prompt) =====
@@ -15,6 +16,7 @@ import { db } from "@/lib/db/client";
 export async function GET() {
   try {
     await db.prepare("SELECT 1").get();
+    startLegacyUploadMigration();
     return NextResponse.json({ status: "ok" }, { status: 200 });
   } catch (error) {
     console.error("[health/ready] دیتابیس در دسترس نیست:", error);

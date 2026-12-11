@@ -1,6 +1,6 @@
 {
   "platform": "node",
-  "app": "YOUR-APP-NAME",
+  "app": "karimoglu",
   "port": 3000,
   "node": {
     "version": "22"
@@ -11,5 +11,11 @@
     "timeout": 15,
     "retries": 3,
     "startPeriod": 40
-  }
+  },
+  "disks": [
+    {
+      "name": "data",
+      "mountTo": "/data"
+    }
+  ]
 }
