@@ -27,9 +27,14 @@ export async function POST(request: Request) {
   const urls: string[] = [];
   for (const file of files) {
     if (file.size > MAX_UPLOAD_BYTES) return jsonError(`«${file.name}» بیشتر از ۵ مگابایت است.`, 413);
-    const result = await saveUploadedImage(Buffer.from(await file.arrayBuffer()));
-    if ("error" in result) return jsonError(`«${file.name}»: ${result.error}`, 422);
-    urls.push(result.url);
+    try {
+      const result = await saveUploadedImage(Buffer.from(await file.arrayBuffer()));
+      if ("error" in result) return jsonError(`«${file.name}»: ${result.error}`, 422);
+      urls.push(result.url);
+    } catch (error) {
+      console.error("[uploads] Could not store the image.", error);
+      return jsonError("فضای ذخیره‌سازی عکس در دسترس نیست. دوباره تلاش کنید.", 503);
+    }
   }
   return NextResponse.json({ urls });
 }
