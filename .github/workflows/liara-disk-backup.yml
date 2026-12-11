@@ -78,8 +78,16 @@ jobs:
           LOG=$(mktemp)
           trap 'rm -f "$LOG"' EXIT
           export LIARA_TOKEN
-          { sleep 5; printf 'echo %s | base64 -d | bash; exit\n' "$PAYLOAD"; sleep 3; } |
-            timeout 300 script -qec 'liara shell --app=karimoglu --api-token="$LIARA_TOKEN"' /dev/null >"$LOG" 2>&1 || true
+          {
+            sleep 5
+            printf '%s\n' 'P=$(mktemp)'
+            printf '%s\n' "$PAYLOAD" | fold -w 700 | while IFS= read -r part; do
+              printf "printf '%%s' '%s' >> \"\$P\"\n" "$part"
+            done
+            printf '%s\n' 'base64 -d "$P" | bash; rm -f "$P"; exit'
+            sleep 3
+          } | timeout 300 script -qec 'liara shell --app=karimoglu --api-token="$LIARA_TOKEN"' /dev/null >"$LOG" 2>&1 || true
+
           grep -aEo 'LOCAL_DB_DIAG_[[:alnum:]]+[[:print:]]*' "$LOG" || true
           grep -aEo 'LOCAL_DB_(VERIFIED [0-9]+\|[0-9]+\|[0-9]+|NO_MOUNT|ROOT_USER|NO_BACKUP|CLUSTER_EXISTS|DOWNLOAD_FAILED|CHECKSUM_FAILED|INIT_FAILED|START_FAILED|CREATE_FAILED|RESTORE_FAILED|VERIFY_FAILED|STOP_FAILED)' "$LOG" || echo 'LOCAL_DB_SHELL_UNCONFIRMED'
           grep -aq 'LOCAL_DB_VERIFIED ' "$LOG"
