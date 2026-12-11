@@ -54,7 +54,10 @@ jobs:
           pg_run "$bin/pg_ctl" -D "$staging/cluster" -l "$staging/postgres.log" -o "-h '' -p 55439 -k $socket -c shared_buffers=32MB -c max_connections=20 -c log_error_verbosity=verbose" -w start >/dev/null 2>&1 || { echo LOCAL_DB_START_FAILED; exit 1; }
           export PGHOST="$socket" PGPORT=55439 PGUSER=karimoglu
           "$bin/createdb" karimoglu >/dev/null 2>&1 || { echo LOCAL_DB_CREATE_FAILED; exit 1; }
-          "$bin/pg_restore" -d karimoglu --no-owner --no-acl --exit-on-error --single-transaction "$backup" >"$staging/restore.log" 2>&1 || {
+          "$bin/pg_restore" --list "$backup" > "$staging/archive.list"
+          # The managed instance preinstalls PostGIS; the storefront schema uses no spatial columns.
+          sed -E '/ EXTENSION - postgis([[:space:]]|$)| COMMENT - EXTENSION postgis([[:space:]]|$)| TABLE DATA [^ ]+ spatial_ref_sys([[:space:]]|$)/s/^/;/' "$staging/archive.list" > "$staging/storefront.list"
+          "$bin/pg_restore" -d karimoglu --no-owner --no-acl --exit-on-error --single-transaction --use-list="$staging/storefront.list" "$backup" >"$staging/restore.log" 2>&1 || {
             label=$(grep -m1 'pg_restore: error:' "$staging/restore.log" | grep -oE 'extension "[a-z0-9_]+" is not available|could not access file "[a-z0-9_/$.-]+"|unrecognized configuration parameter "[a-z0-9_]+"|role "[a-z0-9_]+" does not exist|permission denied|could not open input file|already exists|collation "[a-zA-Z0-9_.-]+" for encoding "[a-zA-Z0-9_-]+" does not exist' || true)
             code=$(grep -Eo 'ERROR:  [0-9A-Z]{5}:' "$staging/postgres.log" | tail -1 | tr -cd '0-9A-Z' | cut -c6-10 || true)
             reason=$(grep -ioE 'could not execute query|input file does not appear|unsupported version|could not read from input file|error returned by PQputCopyData|could not connect to server|connection to server.*failed|server closed the connection|invalid locale|invalid byte sequence|must be superuser|schema "[a-z0-9_]+" does not exist|not supported' "$staging/restore.log" | head -2 | tr '\n' ' ' || true)
