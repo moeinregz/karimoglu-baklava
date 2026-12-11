@@ -1,4 +1,4 @@
-name: Back up live PostgreSQL to Liara data disk
+name: Prepare local PostgreSQL on Liara data disk
 on:
   push:
     branches: [liara-disk-backup]
@@ -13,7 +13,7 @@ jobs:
         with:
           node-version: "22"
       - run: npm install --global @liara/cli@9
-      - name: Save and verify private dump on data disk
+      - name: Restore backup into isolated local disk database
         env:
           LIARA_TOKEN: ${{ secrets.LIARA_API_TOKEN }}
         shell: bash
@@ -21,40 +21,36 @@ jobs:
           set -euo pipefail
           REMOTE=$(cat <<'SCRIPT'
           set -eu
-          grep -q ' /data ' /proc/self/mountinfo || { echo BACKUP_DISK_NOT_MOUNTED; exit 1; }
-          DB_URL=${DATABASE_URL:-${PG_URI:-}}
-          test -n "$DB_URL" || { echo BACKUP_DATABASE_NOT_CONFIGURED; exit 1; }
+          grep -q ' /data ' /proc/self/mountinfo || { echo LOCAL_DB_NO_MOUNT; exit 1; }
+          test "$(id -u)" -ne 0 || { echo LOCAL_DB_ROOT_USER; exit 1; }
+          backup=/data/backups/karimoglu-20261211T093342Z.dump
+          test -s "$backup" || { echo LOCAL_DB_NO_BACKUP; exit 1; }
           umask 077
-          mkdir -p /data/backups
-          DEST="/data/backups/karimoglu-$(date -u +%Y%m%dT%H%M%SZ).dump"
-          TEMP=$(mktemp /data/backups/.karimoglu-XXXXXXXX)
-          TOOLS=$(mktemp -d)
-          trap 'rm -f "$TEMP"; rm -rf "$TOOLS"' EXIT
-          if ! command -v pg_dump >/dev/null || ! command -v pg_restore >/dev/null; then
-            test "$(uname -m)" = x86_64 || { echo BACKUP_PG_TOOLS_MISSING; exit 1; }
-            URL=https://github.com/theseus-rs/postgresql-binaries/releases/download/18.7.0/postgresql-18.7.0-x86_64-unknown-linux-gnu.tar.gz
-            curl -fsSL --max-time 100 "$URL" -o "$TOOLS/tools.tgz" 2>/dev/null ||
-              { echo BACKUP_TOOLS_DOWNLOAD_FAILED; exit 1; }
-            printf '%s  %s\n' 53ca01952cb581145e4fb16b6b3b675da345a82879f350707b9f65863a0642f4 "$TOOLS/tools.tgz" | sha256sum -c >/dev/null ||
-              { echo BACKUP_TOOLS_CHECKSUM_FAILED; exit 1; }
-            tar -xzf "$TOOLS/tools.tgz" -C "$TOOLS"
-            TOOLS_BIN=$(dirname "$(find "$TOOLS" -name pg_dump -print -quit)")
-            PATH="$TOOLS_BIN:$PATH"
-            export PATH
-            LD_LIBRARY_PATH="$TOOLS_BIN/../lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-            export LD_LIBRARY_PATH
-            pg_dump --version >/tmp/karimoglu-pg-version.log 2>&1 || {
-              grep -Eo "GLIBC_[0-9.]+|cannot open shared object file|not found|Permission denied" /tmp/karimoglu-pg-version.log | sort -u || true
-              echo BACKUP_TOOLS_START_FAILED
-              exit 1
-            }
-          fi
-          if ! pg_dump --format=custom --no-owner --file="$TEMP" --dbname="$DB_URL" >/dev/null 2>&1; then
-            echo BACKUP_PG_DUMP_FAILED; exit 1
-          fi
-          pg_restore --file=/dev/null "$TEMP" >/dev/null 2>&1 || { echo BACKUP_ARCHIVE_INVALID; exit 1; }
-          mv "$TEMP" "$DEST"
-          printf 'BACKUP_VERIFIED %s %s bytes\n' "$DEST" "$(wc -c < "$DEST")"
+          home=/data/karimoglu-postgres
+          mkdir -p "$home"
+          test ! -e "$home/cluster" || { echo LOCAL_DB_CLUSTER_EXISTS; exit 1; }
+          staging=$(mktemp -d "$home/.prepare-XXXXXXXX")
+          socket=$(mktemp -d /tmp/karimoglu-prepare-XXXXXXXX)
+          trap 'test ! -x "${bin:-}/pg_ctl" || "$bin/pg_ctl" -D "$staging/cluster" -m fast stop >/dev/null 2>&1 || true; rm -rf "$staging" "$socket"' EXIT
+          url=https://github.com/theseus-rs/postgresql-binaries/releases/download/18.7.0/postgresql-18.7.0-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSL --max-time 100 "$url" -o "$staging/tools.tgz" 2>/dev/null || { echo LOCAL_DB_DOWNLOAD_FAILED; exit 1; }
+          echo "53ca01952cb581145e4fb16b6b3b675da345a82879f350707b9f65863a0642f4  $staging/tools.tgz" | sha256sum -c >/dev/null || { echo LOCAL_DB_CHECKSUM_FAILED; exit 1; }
+          mkdir "$staging/tools"
+          tar -xzf "$staging/tools.tgz" -C "$staging/tools"
+          bin=$(dirname "$(find "$staging/tools" -name pg_ctl -print -quit)")
+          export LD_LIBRARY_PATH="$bin/../lib"
+          "$bin/initdb" -D "$staging/cluster" -A trust -U karimoglu --no-locale -E UTF8 >"$staging/setup.log" 2>&1 || { echo LOCAL_DB_INIT_FAILED; exit 1; }
+          "$bin/pg_ctl" -D "$staging/cluster" -l "$staging/postgres.log" -o "-h '' -p 55439 -k $socket -c shared_buffers=32MB -c max_connections=20" -w start >/dev/null 2>&1 || { echo LOCAL_DB_START_FAILED; exit 1; }
+          export PGHOST="$socket" PGPORT=55439 PGUSER=karimoglu
+          "$bin/createdb" karimoglu >/dev/null 2>&1 || { echo LOCAL_DB_CREATE_FAILED; exit 1; }
+          "$bin/pg_restore" -d karimoglu --no-owner --no-acl --exit-on-error --single-transaction "$backup" >"$staging/restore.log" 2>&1 || { echo LOCAL_DB_RESTORE_FAILED; exit 1; }
+          counts=$("$bin/psql" -XAt -v ON_ERROR_STOP=1 -d karimoglu -c "SELECT (SELECT count(*) FROM products), (SELECT count(*) FROM uploaded_images), (SELECT count(*) FROM orders)" 2>/dev/null) || { echo LOCAL_DB_VERIFY_FAILED; exit 1; }
+          "$bin/pg_ctl" -D "$staging/cluster" -m fast -w stop >/dev/null 2>&1 || { echo LOCAL_DB_STOP_FAILED; exit 1; }
+          relative_bin=${bin#"$staging/tools/"}
+          mv "$staging/tools" "$home/tools"
+          printf '%s\n' "$relative_bin" > "$home/bin-path"
+          mv "$staging/cluster" "$home/cluster"
+          printf 'LOCAL_DB_VERIFIED %s\n' "$counts"
           SCRIPT
           )
           PAYLOAD=$(printf '%s' "$REMOTE" | base64 -w0)
@@ -63,6 +59,5 @@ jobs:
           export LIARA_TOKEN
           { sleep 5; printf 'echo %s | base64 -d | bash; exit\n' "$PAYLOAD"; sleep 3; } |
             timeout 300 script -qec 'liara shell --app=karimoglu --api-token="$LIARA_TOKEN"' /dev/null >"$LOG" 2>&1 || true
-          grep -aioE 'unexpected server response: [0-9]+|old infrastructure|command not found|not running in a terminal|[0-9]{3} (Unauthorized|Forbidden)|is not a liara command|GLIBC_[0-9.]+|cannot open shared object file|Permission denied' "$LOG" | sort -u || true
-          grep -aEo 'BACKUP_(VERIFIED /data/backups/karimoglu-[0-9TZ]+\.dump [0-9 ]+bytes|DISK_NOT_MOUNTED|DATABASE_NOT_CONFIGURED|PG_TOOLS_MISSING|PG_DUMP_FAILED|ARCHIVE_INVALID|TOOLS_DOWNLOAD_FAILED|TOOLS_CHECKSUM_FAILED|TOOLS_START_FAILED)' "$LOG" || echo 'BACKUP_SHELL_UNCONFIRMED'
-          grep -aq 'BACKUP_VERIFIED /data/backups/' "$LOG"
+          grep -aEo 'LOCAL_DB_(VERIFIED [0-9]+\|[0-9]+\|[0-9]+|NO_MOUNT|ROOT_USER|NO_BACKUP|CLUSTER_EXISTS|DOWNLOAD_FAILED|CHECKSUM_FAILED|INIT_FAILED|START_FAILED|CREATE_FAILED|RESTORE_FAILED|VERIFY_FAILED|STOP_FAILED)' "$LOG" || echo 'LOCAL_DB_SHELL_UNCONFIRMED'
+          grep -aq 'LOCAL_DB_VERIFIED ' "$LOG"
