@@ -39,9 +39,11 @@ jobs:
           SCRIPT
           )
           PAYLOAD=$(printf '%s' "$REMOTE" | base64 -w0)
-          CMD=$(node -e 'process.stdout.write(encodeURIComponent(`bash -lc "echo ${process.argv[1]} | base64 -d | bash"`))' "$PAYLOAD")
           LOG=$(mktemp)
           trap 'rm -f "$LOG"' EXIT
-          timeout 300 liara app:shell --app=karimoglu --api-token="$LIARA_TOKEN" --command="$CMD" >"$LOG" 2>&1 || true
+          export LIARA_TOKEN
+          { sleep 5; printf 'echo %s | base64 -d | bash; exit\n' "$PAYLOAD"; sleep 3; } |
+            timeout 300 script -qec 'liara shell --app=karimoglu --api-token="$LIARA_TOKEN"' /dev/null >"$LOG" 2>&1 || true
+          grep -aioE 'unexpected server response: [0-9]+|old infrastructure|command not found|not running in a terminal|[0-9]{3} (Unauthorized|Forbidden)|is not a liara command' "$LOG" | sort -u || true
           grep -aEo 'BACKUP_(VERIFIED /data/backups/karimoglu-[0-9TZ]+\.dump [0-9 ]+bytes|DISK_NOT_MOUNTED|DATABASE_NOT_CONFIGURED|PG_TOOLS_MISSING|PG_DUMP_FAILED|ARCHIVE_INVALID)' "$LOG" || echo 'BACKUP_SHELL_UNCONFIRMED'
           grep -aq 'BACKUP_VERIFIED /data/backups/' "$LOG"
