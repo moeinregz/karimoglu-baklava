@@ -22,7 +22,13 @@ jobs:
           REMOTE=$(cat <<'SCRIPT'
           set -eu
           grep -q ' /data ' /proc/self/mountinfo || { echo LOCAL_DB_NO_MOUNT; exit 1; }
-          test "$(id -u)" -ne 0 || { echo LOCAL_DB_ROOT_USER; exit 1; }
+          pg_run() {
+            if [ "$(id -u)" -eq 0 ]; then
+              runuser -u nobody -- env "LD_LIBRARY_PATH=$LD_LIBRARY_PATH" "$@"
+            else
+              "$@"
+            fi
+          }
           backup=/data/backups/karimoglu-20261211T093342Z.dump
           test -s "$backup" || { echo LOCAL_DB_NO_BACKUP; exit 1; }
           umask 077
@@ -31,7 +37,7 @@ jobs:
           test ! -e "$home/cluster" || { echo LOCAL_DB_CLUSTER_EXISTS; exit 1; }
           staging=$(mktemp -d "$home/.prepare-XXXXXXXX")
           socket=$(mktemp -d /tmp/karimoglu-prepare-XXXXXXXX)
-          trap 'test ! -x "${bin:-}/pg_ctl" || "$bin/pg_ctl" -D "$staging/cluster" -m fast stop >/dev/null 2>&1 || true; rm -rf "$staging" "$socket"' EXIT
+          trap 'test ! -x "${bin:-}/pg_ctl" || pg_run "$bin/pg_ctl" -D "$staging/cluster" -m fast stop >/dev/null 2>&1 || true; rm -rf "$staging" "$socket"' EXIT
           url=https://github.com/theseus-rs/postgresql-binaries/releases/download/18.7.0/postgresql-18.7.0-x86_64-unknown-linux-gnu.tar.gz
           curl -fsSL --max-time 100 "$url" -o "$staging/tools.tgz" 2>/dev/null || { echo LOCAL_DB_DOWNLOAD_FAILED; exit 1; }
           echo "53ca01952cb581145e4fb16b6b3b675da345a82879f350707b9f65863a0642f4  $staging/tools.tgz" | sha256sum -c >/dev/null || { echo LOCAL_DB_CHECKSUM_FAILED; exit 1; }
@@ -39,13 +45,18 @@ jobs:
           tar -xzf "$staging/tools.tgz" -C "$staging/tools"
           bin=$(dirname "$(find "$staging/tools" -name pg_ctl -print -quit)")
           export LD_LIBRARY_PATH="$bin/../lib"
-          "$bin/initdb" -D "$staging/cluster" -A trust -U karimoglu --no-locale -E UTF8 >"$staging/setup.log" 2>&1 || { echo LOCAL_DB_INIT_FAILED; exit 1; }
-          "$bin/pg_ctl" -D "$staging/cluster" -l "$staging/postgres.log" -o "-h '' -p 55439 -k $socket -c shared_buffers=32MB -c max_connections=20" -w start >/dev/null 2>&1 || { echo LOCAL_DB_START_FAILED; exit 1; }
+          if [ "$(id -u)" -eq 0 ]; then
+            command -v runuser >/dev/null || { echo LOCAL_DB_ROOT_USER; exit 1; }
+            chown nobody "$home" "$socket"
+            chown -R nobody "$staging"
+          fi
+          pg_run "$bin/initdb" -D "$staging/cluster" -A trust -U karimoglu --no-locale -E UTF8 >"$staging/setup.log" 2>&1 || { echo LOCAL_DB_INIT_FAILED; exit 1; }
+          pg_run "$bin/pg_ctl" -D "$staging/cluster" -l "$staging/postgres.log" -o "-h '' -p 55439 -k $socket -c shared_buffers=32MB -c max_connections=20" -w start >/dev/null 2>&1 || { echo LOCAL_DB_START_FAILED; exit 1; }
           export PGHOST="$socket" PGPORT=55439 PGUSER=karimoglu
           "$bin/createdb" karimoglu >/dev/null 2>&1 || { echo LOCAL_DB_CREATE_FAILED; exit 1; }
           "$bin/pg_restore" -d karimoglu --no-owner --no-acl --exit-on-error --single-transaction "$backup" >"$staging/restore.log" 2>&1 || { echo LOCAL_DB_RESTORE_FAILED; exit 1; }
           counts=$("$bin/psql" -XAt -v ON_ERROR_STOP=1 -d karimoglu -c "SELECT (SELECT count(*) FROM products), (SELECT count(*) FROM uploaded_images), (SELECT count(*) FROM orders)" 2>/dev/null) || { echo LOCAL_DB_VERIFY_FAILED; exit 1; }
-          "$bin/pg_ctl" -D "$staging/cluster" -m fast -w stop >/dev/null 2>&1 || { echo LOCAL_DB_STOP_FAILED; exit 1; }
+          pg_run "$bin/pg_ctl" -D "$staging/cluster" -m fast -w stop >/dev/null 2>&1 || { echo LOCAL_DB_STOP_FAILED; exit 1; }
           relative_bin=${bin#"$staging/tools/"}
           mv "$staging/tools" "$home/tools"
           printf '%s\n' "$relative_bin" > "$home/bin-path"
