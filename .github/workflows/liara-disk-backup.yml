@@ -1,4 +1,4 @@
-name: Prepare local PostgreSQL on Liara data disk
+name: Verify local PostgreSQL on Liara data disk
 on:
   push:
     branches: [liara-disk-backup]
@@ -13,7 +13,7 @@ jobs:
         with:
           node-version: "22"
       - run: npm install --global @liara/cli@9
-      - name: Restore backup into isolated local disk database
+      - name: Check running local database and catalog
         env:
           LIARA_TOKEN: ${{ secrets.LIARA_API_TOKEN }}
         shell: bash
@@ -21,57 +21,21 @@ jobs:
           set -euo pipefail
           REMOTE=$(cat <<'SCRIPT'
           set -eu
-          grep -q ' /data ' /proc/self/mountinfo || { echo LOCAL_DB_NO_MOUNT; exit 1; }
-          pg_run() {
-            if [ "$(id -u)" -eq 0 ]; then
-              runuser -u nobody -- env "LD_LIBRARY_PATH=$LD_LIBRARY_PATH" "$@"
-            else
-              "$@"
-            fi
-          }
-          backup=/data/backups/karimoglu-20261211T093342Z.dump
-          test -s "$backup" || { echo LOCAL_DB_NO_BACKUP; exit 1; }
-          umask 077
-          home=/data/karimoglu-postgres
-          mkdir -p "$home"
-          test ! -e "$home/cluster" || { echo LOCAL_DB_CLUSTER_EXISTS; exit 1; }
-          staging=$(mktemp -d "$home/.prepare-XXXXXXXX")
-          socket=$(mktemp -d /tmp/karimoglu-prepare-XXXXXXXX)
-          trap 'test ! -x "${bin:-}/pg_ctl" || pg_run "$bin/pg_ctl" -D "$staging/cluster" -m fast stop >/dev/null 2>&1 || true; rm -rf "$staging" "$socket"' EXIT
-          url=https://github.com/theseus-rs/postgresql-binaries/releases/download/18.7.0/postgresql-18.7.0-x86_64-unknown-linux-gnu.tar.gz
-          curl -fsSL --max-time 100 "$url" -o "$staging/tools.tgz" 2>/dev/null || { echo LOCAL_DB_DOWNLOAD_FAILED; exit 1; }
-          echo "53ca01952cb581145e4fb16b6b3b675da345a82879f350707b9f65863a0642f4  $staging/tools.tgz" | sha256sum -c >/dev/null || { echo LOCAL_DB_CHECKSUM_FAILED; exit 1; }
-          mkdir "$staging/tools"
-          tar -xzf "$staging/tools.tgz" -C "$staging/tools"
-          bin=$(dirname "$(find "$staging/tools" -name pg_ctl -print -quit)")
+          volume=/data/karimoglu-postgres
+          test -s "$volume/cluster/PG_VERSION" || { echo LOCAL_DB_NO_CLUSTER; exit 1; }
+          bin="$volume/tools/$(cat "$volume/bin-path")"
           export LD_LIBRARY_PATH="$bin/../lib"
-          if [ "$(id -u)" -eq 0 ]; then
-            command -v runuser >/dev/null || { echo LOCAL_DB_ROOT_USER; exit 1; }
-            chown nobody "$home" "$socket"
-            chown -R nobody "$staging"
-          fi
-          pg_run "$bin/initdb" -D "$staging/cluster" -A trust -U karimoglu --no-locale -E UTF8 >"$staging/setup.log" 2>&1 || { echo LOCAL_DB_INIT_FAILED; exit 1; }
-          pg_run "$bin/pg_ctl" -D "$staging/cluster" -l "$staging/postgres.log" -o "-h '' -p 55439 -k $socket -c shared_buffers=32MB -c max_connections=20 -c log_error_verbosity=verbose" -w start >/dev/null 2>&1 || { echo LOCAL_DB_START_FAILED; exit 1; }
-          export PGHOST="$socket" PGPORT=55439 PGUSER=karimoglu
-          "$bin/createdb" karimoglu >/dev/null 2>&1 || { echo LOCAL_DB_CREATE_FAILED; exit 1; }
-          "$bin/pg_restore" --list "$backup" > "$staging/archive.list"
-          # This app defines no extensions; preserve application tables while omitting provider-installed extensions.
-          sed -E '/ EXTENSION - | COMMENT - EXTENSION |[[:space:]](spatial_ref_sys|tiger|tiger_data|topology)([[:space:]]|$)/s/^/;/' "$staging/archive.list" > "$staging/storefront.list"
-          "$bin/pg_restore" -d karimoglu --no-owner --no-acl --exit-on-error --single-transaction --use-list="$staging/storefront.list" "$backup" >"$staging/restore.log" 2>&1 || {
-            label=$(grep -m1 'pg_restore: error:' "$staging/restore.log" | grep -oE 'extension "[a-z0-9_]+" is not available|could not access file "[a-z0-9_/$.-]+"|unrecognized configuration parameter "[a-z0-9_]+"|role "[a-z0-9_]+" does not exist|relation "[a-zA-Z0-9_.]+" does not exist|permission denied|could not open input file|already exists|collation "[a-zA-Z0-9_.-]+" for encoding "[a-zA-Z0-9_-]+" does not exist' || true)
-            code=$(grep -Eo 'ERROR:  [0-9A-Z]{5}:' "$staging/postgres.log" | tail -1 | tr -cd '0-9A-Z' | cut -c6-10 || true)
-            reason=$(grep -ioE 'could not execute query|input file does not appear|unsupported version|could not read from input file|error returned by PQputCopyData|could not connect to server|connection to server.*failed|server closed the connection|invalid locale|invalid byte sequence|must be superuser|schema "[a-z0-9_]+" does not exist|not supported' "$staging/restore.log" | head -2 | tr '\n' ' ' || true)
-            printf 'LOCAL_DB_DIAG_%s %s %s\n' "${code:-unknown}" "$reason" "$label"
-            echo LOCAL_DB_RESTORE_FAILED
-            exit 1
-          }
-          counts=$("$bin/psql" -XAt -v ON_ERROR_STOP=1 -d karimoglu -c "SELECT (SELECT count(*) FROM products), (SELECT count(*) FROM uploaded_images), (SELECT count(*) FROM orders)" 2>/dev/null) || { echo LOCAL_DB_VERIFY_FAILED; exit 1; }
-          pg_run "$bin/pg_ctl" -D "$staging/cluster" -m fast -w stop >/dev/null 2>&1 || { echo LOCAL_DB_STOP_FAILED; exit 1; }
-          relative_bin=${bin#"$staging/tools/"}
-          mv "$staging/tools" "$home/tools"
-          printf '%s\n' "$relative_bin" > "$home/bin-path"
-          mv "$staging/cluster" "$home/cluster"
-          printf 'LOCAL_DB_VERIFIED %s\n' "$counts"
+          for i in 1 2 3 4 5; do
+            if test -f "$volume/cluster/postmaster.pid"; then
+              sock=$(sed -n '5p' "$volume/cluster/postmaster.pid")
+              if [ -n "$sock" ] && "$bin/psql" -XAt -v ON_ERROR_STOP=1 -h "$sock" -p 55439 -U karimoglu -d karimoglu -c 'SELECT 1 FROM products LIMIT 1' 2>/dev/null | grep -qx 1; then
+                echo LOCAL_DB_RUNNING_WITH_CATALOG
+                exit 0
+              fi
+            fi
+            sleep 7
+          done
+          echo LOCAL_DB_NOT_RUNNING
           SCRIPT
           )
           PAYLOAD=$(printf '%s' "$REMOTE" | base64 -w0)
@@ -88,6 +52,5 @@ jobs:
             sleep 3
           } | timeout 300 script -qec 'liara shell --app=karimoglu --api-token="$LIARA_TOKEN"' /dev/null >"$LOG" 2>&1 || true
 
-          grep -aEo 'LOCAL_DB_DIAG_[[:alnum:]]+[[:print:]]*' "$LOG" || true
-          grep -aEo 'LOCAL_DB_(VERIFIED [0-9]+\|[0-9]+\|[0-9]+|NO_MOUNT|ROOT_USER|NO_BACKUP|CLUSTER_EXISTS|DOWNLOAD_FAILED|CHECKSUM_FAILED|INIT_FAILED|START_FAILED|CREATE_FAILED|RESTORE_FAILED|VERIFY_FAILED|STOP_FAILED)' "$LOG" || echo 'LOCAL_DB_SHELL_UNCONFIRMED'
-          grep -aq 'LOCAL_DB_VERIFIED ' "$LOG"
+          grep -aEo 'LOCAL_DB_(RUNNING_WITH_CATALOG|NO_CLUSTER|NOT_RUNNING)' "$LOG" || true
+          grep -aq LOCAL_DB_RUNNING_WITH_CATALOG "$LOG"
