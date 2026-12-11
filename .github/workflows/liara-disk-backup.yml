@@ -56,9 +56,9 @@ jobs:
           "$bin/createdb" karimoglu >/dev/null 2>&1 || { echo LOCAL_DB_CREATE_FAILED; exit 1; }
           "$bin/pg_restore" --list "$backup" > "$staging/archive.list"
           # This app defines no extensions; preserve application tables while omitting provider-installed extensions.
-          sed -E '/ EXTENSION - | COMMENT - EXTENSION | TABLE DATA [^ ]+ spatial_ref_sys([[:space:]]|$)| TABLE DATA (tiger|tiger_data|topology) /s/^/;/' "$staging/archive.list" > "$staging/storefront.list"
+          sed -E '/ EXTENSION - | COMMENT - EXTENSION |[[:space:]](spatial_ref_sys|tiger|tiger_data|topology)([[:space:]]|$)/s/^/;/' "$staging/archive.list" > "$staging/storefront.list"
           "$bin/pg_restore" -d karimoglu --no-owner --no-acl --exit-on-error --single-transaction --use-list="$staging/storefront.list" "$backup" >"$staging/restore.log" 2>&1 || {
-            label=$(grep -m1 'pg_restore: error:' "$staging/restore.log" | grep -oE 'extension "[a-z0-9_]+" is not available|could not access file "[a-z0-9_/$.-]+"|unrecognized configuration parameter "[a-z0-9_]+"|role "[a-z0-9_]+" does not exist|permission denied|could not open input file|already exists|collation "[a-zA-Z0-9_.-]+" for encoding "[a-zA-Z0-9_-]+" does not exist' || true)
+            label=$(grep -m1 'pg_restore: error:' "$staging/restore.log" | grep -oE 'extension "[a-z0-9_]+" is not available|could not access file "[a-z0-9_/$.-]+"|unrecognized configuration parameter "[a-z0-9_]+"|role "[a-z0-9_]+" does not exist|relation "[a-zA-Z0-9_.]+" does not exist|permission denied|could not open input file|already exists|collation "[a-zA-Z0-9_.-]+" for encoding "[a-zA-Z0-9_-]+" does not exist' || true)
             code=$(grep -Eo 'ERROR:  [0-9A-Z]{5}:' "$staging/postgres.log" | tail -1 | tr -cd '0-9A-Z' | cut -c6-10 || true)
             reason=$(grep -ioE 'could not execute query|input file does not appear|unsupported version|could not read from input file|error returned by PQputCopyData|could not connect to server|connection to server.*failed|server closed the connection|invalid locale|invalid byte sequence|must be superuser|schema "[a-z0-9_]+" does not exist|not supported' "$staging/restore.log" | head -2 | tr '\n' ' ' || true)
             printf 'LOCAL_DB_DIAG_%s %s %s\n' "${code:-unknown}" "$reason" "$label"
