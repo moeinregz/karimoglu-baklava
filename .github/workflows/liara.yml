@@ -43,4 +43,21 @@ jobs:
             echo "::error::LIARA_API_TOKEN is missing from GitHub Actions secrets."
             exit 1
           fi
+          # A rolling release cannot start a second PostgreSQL on the shared data disk.
+          app_url=https://api.liara.ir/v1/projects/karimoglu
+          auth_header="Authorization: Bearer $LIARA_TOKEN"
+          downtime_setting=$(curl --fail --silent --show-error --max-time 20 -H "$auth_header" "$app_url" |
+            jq -r '.project.zeroDowntime')
+          case "$downtime_setting" in
+            true)
+              curl --fail --silent --show-error --max-time 20 -H "$auth_header" \
+                -X POST "$app_url/zero-downtime/disable" -o /dev/null
+              echo "Enabled sequential deployment for the PostgreSQL data disk."
+              ;;
+            false) ;;
+            *)
+              echo "::error::Could not confirm the Liara deployment mode."
+              exit 1
+              ;;
+          esac
           liara deploy --app=karimoglu --api-token="$LIARA_TOKEN" --no-app-logs
