@@ -1,3 +1,4 @@
+import Image from "next/image";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -18,7 +19,7 @@ import { getCatalogProducts, getProductDetailById } from "@/lib/server/catalog";
 import { filterProducts, paginate, parseShopSearchParams, sortProducts } from "@/lib/shop";
 import { buildListingCanonical } from "@/lib/seo/canonical";
 import { absoluteUrl, SITE_NAME } from "@/lib/seo/siteConfig";
-import { BaklavaBuyingGuide, BaklavaCategoryHero, BaklavaPriceGuide, baklavaDescription, baklavaFaq, baklavaImage, baklavaImageAlt, baklavaTitle } from "@/components/shop/BaklavaCategory";
+import { ArabicBaklavaIntro, BaklavaBuyingGuide, BaklavaCategoryHero, BaklavaPriceGuide, baklavaDescription, baklavaFaq, baklavaImage, baklavaImageAlt, baklavaTitle } from "@/components/shop/BaklavaCategory";
 import { generalFaq } from "@/lib/faq";
 import { getArticlesForCategory } from "@/lib/content/articles";
 import type { ProductCategory } from "@/lib/types";
@@ -98,9 +99,13 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   const relatedArticles = getArticlesForCategory(categoryId);
 
   const showBaklavaGuide = isBaklava && currentPage === 1 && !hasActiveFilters;
+  const arabicProducts = showBaklavaGuide
+    ? sortProducts(catalog.filter((product) => product.category === "arabic-baklava"), "popular")
+    : [];
+  const visibleProducts = [...items, ...arabicProducts];
   const priceProducts = showBaklavaGuide
     ? (await Promise.all(
-        catalog.filter((product) => product.category === categoryId && product.isAvailable)
+        catalog.filter((product) => (product.category === categoryId || product.category === "arabic-baklava") && product.isAvailable)
           .map((product) => getProductDetailById(product.id)),
       )).filter((product) => product !== undefined)
     : [];
@@ -120,7 +125,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
         inLanguage: "fa-IR",
         image: absoluteUrl(baklavaImage),
         breadcrumb: { "@id": breadcrumbId },
-        ...(items.length > 0 && { mainEntity: { "@id": itemListId } }),
+        ...(visibleProducts.length > 0 && { mainEntity: { "@id": itemListId } }),
       },
       {
         "@type": "BreadcrumbList",
@@ -131,10 +136,10 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
           { "@type": "ListItem", position: 3, name: category.label, item: pageUrl },
         ],
       },
-      ...(items.length > 0 ? [{
+      ...(visibleProducts.length > 0 ? [{
         "@type": "ItemList",
         "@id": itemListId,
-        itemListElement: items.map((product, index) => ({
+        itemListElement: visibleProducts.map((product, index) => ({
           "@type": "ListItem",
           position: index + 1,
           name: product.name,
@@ -177,7 +182,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
         <ShopCategoryNav activeCategory={categoryId} />
 
         {isBaklava && (
-          <h2 id="baklava-products" className="scroll-mt-28 text-h2 text-text-primary">انواع باقلوا برای خرید آنلاین</h2>
+          <h2 id="baklava-products" className="scroll-mt-28 text-h2 text-text-primary">مدل‌های باقلوا استانبولی</h2>
         )}
 
         <Suspense fallback={<div className="h-11" />}>
@@ -214,6 +219,14 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
           </div>
         </div>
 
+        {showBaklavaGuide && (
+          <section id="arabic-baklava-products" aria-labelledby="arabic-baklava-heading" className="flex scroll-mt-24 flex-col gap-5">
+            <ArabicBaklavaIntro />
+            {arabicProducts.length > 0 ? <ProductGrid products={arabicProducts} /> : (
+              <p className="text-body text-text-secondary">فعلاً مدل عربی در کاتالوگ آنلاین نمایش داده نمی‌شود.</p>
+            )}
+          </section>
+        )}
         {showBaklavaGuide && <BaklavaPriceGuide products={priceProducts} />}
         {showBaklavaGuide && <BaklavaBuyingGuide />}
 
@@ -246,14 +259,22 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
             <h2 id="related-articles-heading" className="text-h3 text-text-primary">
               {isBaklava ? "راهنماهای مرتبط با باقلوا" : "راهنمای مرتبط"}
             </h2>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid gap-4 tablet:grid-cols-2">
               {relatedArticles.map((article) => (
                 <Link
                   key={article.slug}
                   href={`/blog/${encodeURIComponent(article.slug)}`}
-                  className="rounded-full border border-border-strong px-4 py-2 text-bodySm text-text-secondary hover:border-brand-black hover:text-text-primary"
+                  className={`grid overflow-hidden rounded-xl border border-border bg-surface hover:border-brand-red ${article.cover ? "tablet:grid-cols-[130px_1fr]" : ""}`}
                 >
-                  {article.title}
+                  {article.cover && (
+                    <div className="relative aspect-[16/9] h-full min-h-28 bg-cream-deep tablet:aspect-auto">
+                      <Image src={article.cover.src} alt={article.cover.alt} fill unoptimized className="object-cover" />
+                    </div>
+                  )}
+                  <div className="space-y-2 p-4">
+                    <p className="font-bold text-text-primary">{article.title}</p>
+                    <p className="text-bodySm text-text-secondary">{article.metaDescription}</p>
+                  </div>
                 </Link>
               ))}
             </div>
