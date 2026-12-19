@@ -69,6 +69,7 @@ export function MobileMenu() {
     { href: "/branches", label: "شعب" },
     { href: "/menu", label: "منو" },
     { href: "/cafe", label: "کافه" },
+    { href: "/blog", label: "مقالات" },
     { href: "/faq", label: "سوالات متداول" },
     { href: "/contact", label: "تماس با ما" },
   ];

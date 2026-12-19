@@ -72,7 +72,7 @@ export function Header() {
           </span>
         </Link>
 
-        <nav aria-label="دسته‌بندی‌های اصلی" className="hidden items-center gap-5 desktop:flex">
+        <nav aria-label="دسته‌بندی‌های اصلی" className="hidden items-center gap-3 whitespace-nowrap desktop:flex desktop-lg:gap-5">
           {/* فقط دسته‌های «همه‌شعبی» (اولین‌ها در آرایه) در Desktop؛ بقیه از
               فروشگاه، Footer و منوی موبایل در دسترس‌اند. */}
           <Link
@@ -94,6 +94,9 @@ export function Header() {
           </Link>
           <Link href="/cafe" className="nav-link text-bodySm font-medium text-text-secondary hover:text-text-primary">
             کافه
+          </Link>
+          <Link href="/blog" className="nav-link text-bodySm font-medium text-text-secondary hover:text-text-primary">
+            مقالات
           </Link>
         </nav>
 
