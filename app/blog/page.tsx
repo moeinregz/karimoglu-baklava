@@ -1,3 +1,4 @@
+import Image from "next/image";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Container } from "@/components/ui/Container";
@@ -30,15 +31,28 @@ export default function GuideIndexPage() {
             محتوای این بخش در حال آماده‌سازی است.
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 tablet:grid-cols-2 desktop:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 tablet:grid-cols-2">
             {articles.map((article) => (
               <Link
                 key={article.slug}
                 href={`/blog/${encodeURIComponent(article.slug)}`}
-                className="flex flex-col gap-2 rounded-lg bg-surface p-4 shadow-sm hover:ring-1 hover:ring-brand-black"
+                className="group flex flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-sm transition-colors hover:border-brand-red focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-red"
               >
-                <p className="text-h4 text-text-primary">{article.title}</p>
-                <p className="text-bodySm text-text-secondary">{article.metaDescription}</p>
+                {article.cover && (
+                  <div className="relative aspect-[16/9] overflow-hidden bg-cream-deep">
+                    <Image
+                      src={article.cover.src}
+                      alt={article.cover.alt}
+                      fill
+                      unoptimized
+                      className="object-cover transition-transform duration-300 motion-safe:group-hover:scale-105"
+                    />
+                  </div>
+                )}
+                <div className="space-y-2 p-4 tablet:p-5">
+                  <h2 className="text-h4 text-text-primary">{article.title}</h2>
+                  <p className="text-bodySm text-text-secondary">{article.metaDescription}</p>
+                </div>
               </Link>
             ))}
           </div>
